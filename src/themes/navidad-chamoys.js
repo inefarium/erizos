@@ -40,6 +40,11 @@ import * as THREE from 'three';
   const LOBULOS_ARBOL = 12;
   const MUSICA_VOL = 0.32;
   const MUSICA_CHUNK_BYTES = 600000;
+  const INTERVALO_SINCRONIA = 2000;
+  const INTERVALO_MUSICA = 6000;
+  const IDB_NOMBRE = 'navidad_chamoys_v1';
+  const IDB_ALMACEN = 'musicas';
+  const IDB_VERSION = 1;
 
   const PALETA = {
     cian: 0x00f0ff,
@@ -128,6 +133,7 @@ import * as THREE from 'three';
     .navidad-overlay {
       position: fixed; inset: 0; z-index: 3; display: none; overflow: hidden;
       pointer-events: none; user-select: none; font-family: 'Courier New', monospace;
+      -webkit-tap-highlight-color: transparent;
       --nw-hielo: #8ffcff; --nw-cian: #0ff; --nw-magenta: #ff3ee0; --nw-dorado: #ffcf7a; --nw-verde: #6bffb8;
     }
     .navidad-overlay.activo { display: block; animation: nw-entrar .45s ease both; }
@@ -587,6 +593,12 @@ import * as THREE from 'three';
       .navidad-musica-estado { font-size: .60rem; }
       .navidad-musica-subir { font-size: .66rem; }
       .navidad-musica-vol { font-size: .58rem; }
+      .navidad-musica-boton { width: 38px; height: 36px; font-size: .92rem; }
+      .navidad-musica-subir { padding: 10px; }
+      .navidad-peliculas-agregar { width: 40px; }
+      .navidad-pelicula-check { width: 24px; height: 24px; }
+      .navidad-pelicula-borrar { width: 26px; height: 26px; font-size: .96rem; }
+      .navidad-pelicula { padding: 8px; }
       .navidad-peliculas-cabecera p { margin-bottom: 7px; text-align: center; }
       .navidad-peliculas-lista { max-height: 30vh; }
       .navidad-peliculas-input, .navidad-pelicula-texto { font-size: .88rem; }
@@ -840,6 +852,77 @@ import * as THREE from 'three';
       return false;
     }
     return true;
+  }
+
+  let idbPromesa = null;
+
+  function abrirIDB() {
+    if (idbPromesa) return idbPromesa;
+    idbPromesa = new Promise((resolve) => {
+      if (!('indexedDB' in window)) {
+        resolve(null);
+        return;
+      }
+      try {
+        const solicitud = indexedDB.open(IDB_NOMBRE, IDB_VERSION);
+        solicitud.onupgradeneeded = () => {
+          const db = solicitud.result;
+          if (!db.objectStoreNames.contains(IDB_ALMACEN)) db.createObjectStore(IDB_ALMACEN, { keyPath: 'id' });
+        };
+        solicitud.onsuccess = () => resolve(solicitud.result);
+        solicitud.onerror = () => resolve(null);
+        solicitud.onblocked = () => resolve(null);
+      } catch (error) {
+        resolve(null);
+      }
+    });
+    return idbPromesa;
+  }
+
+  async function guardarMusicaIDB(registro) {
+    const db = await abrirIDB();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_ALMACEN, 'readwrite');
+        tx.objectStore(IDB_ALMACEN).put(registro);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch (error) {
+        resolve(false);
+      }
+    });
+  }
+
+  async function leerMusicasIDB() {
+    const db = await abrirIDB();
+    if (!db) return [];
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_ALMACEN, 'readonly');
+        const solicitud = tx.objectStore(IDB_ALMACEN).getAll();
+        solicitud.onsuccess = () => resolve(Array.isArray(solicitud.result) ? solicitud.result : []);
+        solicitud.onerror = () => resolve([]);
+      } catch (error) {
+        resolve([]);
+      }
+    });
+  }
+
+  async function eliminarMusicaIDB(id) {
+    const db = await abrirIDB();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_ALMACEN, 'readwrite');
+        tx.objectStore(IDB_ALMACEN).delete(id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (error) {
+        resolve(false);
+      }
+    });
   }
 
   function colocarPaleta(ancla) {
@@ -1161,9 +1244,20 @@ import * as THREE from 'three';
     const id = String(valor.id || '').trim() || nuevoId();
     const existente = musicas.find((pista) => pista.id === id);
     if (existente) {
-      if (!existente.data && !existente.partes && partes) existente.partes = partes;
-      if (!existente.mime && typeof valor.mime === 'string') existente.mime = valor.mime;
-      return false;
+      let cambio = false;
+      if (!existente.data && !existente.partes && partes) {
+        existente.partes = partes;
+        cambio = true;
+      }
+      if (!existente.mime && typeof valor.mime === 'string' && valor.mime) {
+        existente.mime = valor.mime;
+        cambio = true;
+      }
+      if (!existente.tamano && Number(valor.tamano)) {
+        existente.tamano = Number(valor.tamano);
+        cambio = true;
+      }
+      return cambio ? 'actualizada' : false;
     }
     musicas.push({
       id: id,
@@ -1175,7 +1269,7 @@ import * as THREE from 'three';
       tamano: Number(valor.tamano) || 0,
       subida: true
     });
-    return true;
+    return 'nueva';
   }
 
   async function enviarMusica(pista, archivo) {
@@ -1216,20 +1310,16 @@ import * as THREE from 'three';
       return true;
     } catch (error) {
       pista.partes = 0;
-      estadoMusica('No se pudo subir la musica a Firebase.', 'error');
+      estadoMusica('Guardada en este dispositivo. No se pudo subir a Firebase.', 'error');
       return false;
     }
   }
 
-  async function cargarMusicasNube() {
-    if (cargandoMusicas || musicasNubeCargadas) return;
+  async function sincronizarMusicasNube(silencioso = false) {
+    if (cargandoMusicas) return false;
     cargandoMusicas = true;
-    estadoMusica('Buscando musicas en Firebase...', 'guardando');
+    if (!silencioso) estadoMusica('Buscando musicas en Firebase...', 'guardando');
     try {
-      if (musicas.every((pista) => pista.defecto)) {
-        leerMusicasLocal();
-        renderizarMusicas();
-      }
       const respuesta = await pedirNubeMusicas('', { headers: { Accept: 'application/json' } });
       if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
       const datos = await respuesta.json();
@@ -1237,21 +1327,67 @@ import * as THREE from 'three';
       if (Array.isArray(datos)) lista = datos;
       else if (datos && typeof datos === 'object') lista = Object.keys(datos).map((id) => Object.assign({ id: id }, datos[id]));
       let agregadas = 0;
+      let actualizadas = 0;
       lista.forEach((valor) => {
-        if (registrarPistaNube(valor)) agregadas++;
+        const resultado = registrarPistaNube(valor);
+        if (resultado === 'nueva') agregadas++;
+        else if (resultado === 'actualizada') actualizadas++;
       });
       musicasNubeCargadas = true;
-      if (agregadas) {
+      if (agregadas || actualizadas) {
         guardarMusicasLocal();
         renderizarMusicas();
-        estadoMusica(agregadas + ' pista(s) recuperada(s) de Firebase.', 'ok');
-      } else {
+        if (!silencioso) {
+          if (agregadas) estadoMusica(agregadas + ' pista(s) recuperada(s) de Firebase.', 'ok');
+          else estadoMusica('Pistas actualizadas desde Firebase.', 'ok');
+        }
+      } else if (!silencioso) {
         estadoMusica('Musicas sincronizadas con Firebase.', 'ok');
       }
+      return true;
     } catch (error) {
-      estadoMusica('Sin conexion. Se usan las pistas locales.', 'error');
+      if (!silencioso) estadoMusica('Sin conexion. Se usan las pistas locales.', 'error');
+      return false;
     } finally {
       cargandoMusicas = false;
+    }
+  }
+
+  function cargarMusicasNube() {
+    return sincronizarMusicasNube(false);
+  }
+
+  async function restaurarMusicasDispositivo() {
+    const registros = await leerMusicasIDB();
+    if (!registros.length) return;
+    let agregadas = 0;
+    registros.forEach((valor) => {
+      if (!valor || typeof valor.id !== 'string' || !valor.id) return;
+      if (!(valor.blob instanceof Blob)) return;
+      const existente = musicas.find((pista) => pista.id === valor.id);
+      if (existente) {
+        if (!existente.url && !existente.data) {
+          existente.url = URL.createObjectURL(valor.blob);
+          if (!existente.mime && valor.mime) existente.mime = valor.mime;
+        }
+        return;
+      }
+      musicas.push({
+        id: valor.id,
+        nombre: String(valor.nombre || 'Musica').slice(0, 80),
+        url: URL.createObjectURL(valor.blob),
+        creado: typeof valor.creado === 'string' ? valor.creado : new Date().toISOString(),
+        tamano: Number(valor.tamano) || valor.blob.size || 0,
+        mime: typeof valor.mime === 'string' ? valor.mime : 'audio/mpeg',
+        partes: Math.max(0, Math.floor(Number(valor.partes) || 0)),
+        subida: true,
+        local: true
+      });
+      agregadas++;
+    });
+    if (agregadas) {
+      guardarMusicasLocal();
+      renderizarMusicas();
     }
   }
 
@@ -1304,11 +1440,23 @@ import * as THREE from 'three';
       tamano: archivo.size,
       mime: mimeAudio(nombreArchivo, archivo.type),
       partes: 0,
-      subida: true
+      subida: true,
+      local: true
     };
     musicas.push(pista);
     renderizarMusicas();
-    estadoMusica('Leyendo ' + nombreArchivo + '...', 'guardando');
+    estadoMusica('Guardando ' + nombreArchivo + ' en este dispositivo...', 'guardando');
+    void guardarMusicaIDB({
+      id: pista.id,
+      nombre: pista.nombre,
+      creado: pista.creado,
+      tamano: pista.tamano,
+      mime: pista.mime,
+      blob: archivo
+    }).then((guardada) => {
+      if (!guardada) return;
+      estadoMusica('Pista guardada en este dispositivo. Subiendo a Firebase...', 'ok');
+    });
     void enviarMusica(pista, archivo);
   }
 
@@ -2690,6 +2838,18 @@ import * as THREE from 'three';
     return true;
   }
 
+  function quitarAdornoLocal(adorno) {
+    if (!adorno) return false;
+    const id = adorno.userData.id;
+    const indice = adornosColocados.indexOf(adorno);
+    if (indice >= 0) adornosColocados.splice(indice, 1);
+    adornosPorId.delete(id);
+    if (grupoArbol) grupoArbol.remove(adorno);
+    liberarAdorno(adorno);
+    actualizarBotonQuitar();
+    return true;
+  }
+
   function quitarUltimoAdorno() {
     let adorno = null;
     let fecha = -Infinity;
@@ -2707,16 +2867,11 @@ import * as THREE from 'three';
       return false;
     }
     const id = adorno.userData.id;
-    const indice = adornosColocados.indexOf(adorno);
     quitarPendiente(id);
-    if (indice >= 0) adornosColocados.splice(indice, 1);
-    adornosPorId.delete(id);
-    if (grupoArbol) grupoArbol.remove(adorno);
-    liberarAdorno(adorno);
+    quitarAdornoLocal(adorno);
     guardarLocal();
     encolarBorrado(id);
     borradosSesion.add(id);
-    actualizarBotonQuitar();
     mostrarAviso('Ultimo adorno retirado.');
     void eliminarEnNube(id);
     return true;
@@ -3221,10 +3376,10 @@ import * as THREE from 'three';
     return true;
   }
 
-  async function sincronizarNube() {
+  async function sincronizarNube(silencioso = false) {
     if (sincronizandoNube || !activo) return false;
     sincronizandoNube = true;
-    estadoNube('Sincronizando nube', 'guardando');
+    if (!silencioso) estadoNube('Sincronizando nube', 'guardando');
     try {
       const borradosOk = await borrarPendientes();
       const respuesta = await pedirNube('', { headers: { Accept: 'application/json' } });
@@ -3238,16 +3393,43 @@ import * as THREE from 'three';
       }
       const borrados = new Set(leerBorrados());
       borradosSesion.forEach((id) => borrados.add(id));
-      let cambios = false;
+      const pendientes = new Set(leerPendientes());
+      const idsNube = new Set();
+      let agregados = 0;
+      let retirados = 0;
+      let tipoAgregado = '';
+      let tipoRetirado = '';
       lista.forEach((valor) => {
         const registro = normalizarRegistro(valor);
-        if (registro && !borrados.has(registro.id) && !adornosPorId.has(registro.id)) {
-          if (agregarRegistro(registro, true)) cambios = true;
+        if (!registro) return;
+        idsNube.add(registro.id);
+        if (borrados.has(registro.id) || adornosPorId.has(registro.id)) return;
+        if (agregarRegistro(registro, true)) {
+          agregados++;
+          tipoAgregado = registro.tipo;
         }
       });
-      if (cambios) {
+      const ahora = Date.now();
+      for (let i = adornosColocados.length - 1; i >= 0; i--) {
+        const adorno = adornosColocados[i];
+        const id = adorno.userData.id;
+        if (idsNube.has(id) || pendientes.has(id) || borrados.has(id)) continue;
+        const marca = Date.parse(adorno.userData.creado);
+        if (Number.isFinite(marca) && ahora - marca < 10000) continue;
+        const tipo = adorno.userData.tipo;
+        if (quitarAdornoLocal(adorno)) {
+          retirados++;
+          tipoRetirado = tipo;
+        }
+      }
+      if (agregados || retirados) {
         guardarLocal();
         actualizarBotonQuitar();
+        const etiquetaAgregado = (ADORNOS_POR_TIPO.get(tipoAgregado) || {}).etiqueta || 'Adorno';
+        const etiquetaRetirado = (ADORNOS_POR_TIPO.get(tipoRetirado) || {}).etiqueta || 'Adorno';
+        if (agregados && retirados) mostrarAviso('Alguien actualizo el arbol (+' + agregados + ' / -' + retirados + ').');
+        else if (agregados) mostrarAviso(agregados === 1 ? 'Alguien coloco: ' + etiquetaAgregado + '.' : 'Alguien coloco ' + agregados + ' adornos.');
+        else if (retirados) mostrarAviso(retirados === 1 ? 'Alguien retiro: ' + etiquetaRetirado + '.' : 'Alguien retiro ' + retirados + ' adornos.');
       }
       const pendientesOk = await subirPendientes();
       if (pendientesOk && borradosOk) estadoNube('Nube al dia · ' + adornosColocados.length + ' adornos', 'nube');
@@ -3294,23 +3476,26 @@ import * as THREE from 'three';
     }
     reiniciarCopos();
     iniciarBucles();
-    if (!musicas.length) {
-      leerMusicasLocal();
-      if (musicas.length !== MUSICAS_DEFECTO.length) renderizarMusicas();
-    }
+    leerMusicasLocal();
     const guardada = parseInt(leerAlmacen(CLAVE_MUSICA_SEL) || '-1', 10);
     musicaIndice = guardada >= 0 && guardada < musicas.length ? guardada : -1;
     renderizarMusicas();
+    void restaurarMusicasDispositivo();
     leerPeliculasLocal();
     renderizarPeliculas();
     estadoNube('Conectando nube', 'guardando');
     void sincronizarNube();
-    void cargarMusicasNube();
+    void sincronizarMusicasNube();
     void cargarPeliculasNube();
     if (!intervaloNube) {
+      let ciclo = 0;
+      const cadaMusica = Math.max(1, Math.round(INTERVALO_MUSICA / INTERVALO_SINCRONIA));
       intervaloNube = setInterval(() => {
-        if (activo && !document.hidden) void sincronizarNube();
-      }, 30000);
+        if (!activo || document.hidden) return;
+        void sincronizarNube(true);
+        ciclo++;
+        if (ciclo % cadaMusica === 0) void sincronizarMusicasNube(true);
+      }, INTERVALO_SINCRONIA);
     }
   }
 
@@ -3345,7 +3530,7 @@ import * as THREE from 'three';
   }
 
   let tResize = null;
-  window.addEventListener('resize', () => {
+  function reajustarEscena() {
     if (!activo) return;
     cerrarPaleta();
     clearTimeout(tResize);
@@ -3353,10 +3538,19 @@ import * as THREE from 'three';
       ajustarEscena();
       reiniciarCopos();
     }, 120);
-  });
+  }
+  window.addEventListener('resize', reajustarEscena);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', reajustarEscena);
+  }
   window.addEventListener('scroll', () => {
     if (paletaAbierta) cerrarPaleta();
   }, true);
+  window.addEventListener('focus', () => {
+    if (!activo) return;
+    void sincronizarNube(true);
+    void sincronizarMusicasNube(true);
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -3366,6 +3560,7 @@ import * as THREE from 'three';
     if (activo) {
       iniciarBucles();
       void sincronizarNube();
+      void sincronizarMusicasNube();
     }
   });
 

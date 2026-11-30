@@ -459,6 +459,9 @@ window.CalabazaHalloween = {
 | RF-13.23 | Aumentar el tamaño del árbol manteniendo su estilo holográfico y sin desbordar el lienzo | Media |
 | RF-13.24 | Ofrecer una lista navideña de películas con tipografía cursiva, añadir, editar, tachar y eliminar entradas | Alta |
 | RF-13.25 | Guardar la lista de películas en `localStorage` y sincronizarla con Firebase, con un panel algo mayor que el catálogo | Alta |
+| RF-13.26 | Refrescar los adornos cada ~2 s y reflejar en tiempo real las altas y bajas hechas desde otros dispositivos | Alta |
+| RF-13.27 | Conservar la música cargada en IndexedDB para que sobreviva a recargas aunque la subida a Firebase falle o siga en curso | Alta |
+| RF-13.28 | Refrescar periódicamente las pistas de Firebase y adaptar controles táctiles y escena a móvil, tablet y escritorio | Media |
 
 **Nube:**
 
@@ -570,6 +573,8 @@ abierto --(Cerrar/Escape)--> cerrado
 | `navidad_chamoys_musicas_v1` | Metadatos de pistas subidas y, en registros antiguos, su data URL | `navidad-chamoys.js` |
 | `navidad_chamoys_musica_sel_v1` | Índice de la pista de Navidad elegida | `navidad-chamoys.js` |
 | `navidad_chamoys_peliculas_v1` | JSON con la lista navideña de películas (texto y tachado) | `navidad-chamoys.js` |
+
+Además, el tema usa IndexedDB (`navidad_chamoys_v1`, almacén `musicas`) para guardar el `Blob` de cada pista cargada. Así la música se conserva tras recargar aunque Firebase no responda o la subida aún esté en curso.
 
 ### 9.2 Esquema de películas
 
@@ -949,3 +954,4 @@ Una modificación se considera terminada cuando:
 | 1.2 | 2026-11-24 | Navidad de Chamoys: persistencia migrada a la Firebase compartida, en la ruta `calabaza/navidad/adornos`, sin credenciales ni backend propio |
 | 1.3 | 2026-11-25 | Navidad de Chamoys: colocación de adornos por proyección 3D, árbol más grande, limpieza de adornos locales/nube y música sin límite de 4 MB mediante partes en Firebase |
 | 1.4 | 2026-11-30 | Navidad de Chamoys: lista navideña de películas con cursiva, edición, tachado y persistencia local/Firebase; luces superiores redistribuidas |
+| 1.5 | 2026-11-30 | Navidad de Chamoys: sincronización de adornos cada ~2 s con altas/bajas remotas, música persistida en IndexedDB y refresco periódico de pistas; ajustes táctiles móvil/PC |
