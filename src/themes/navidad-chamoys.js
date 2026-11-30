@@ -32,6 +32,8 @@ import * as THREE from 'three';
   const NUBE_RUTA = 'calabaza/navidad/adornos';
   const NUBE_RUTA_MUSICAS = 'calabaza/navidad/musicas';
   const NUBE_RUTA_MUSICA_DATOS = 'calabaza/navidad/musicas_datos';
+  const NUBE_RUTA_PELICULAS = 'calabaza/navidad/peliculas';
+  const CLAVE_PELICULAS = 'navidad_chamoys_peliculas_v1';
   const LADO_COPO = 64;
   const RADIO_COPO = 24;
   const NIVELES_ARBOL = 6;
@@ -192,7 +194,7 @@ import * as THREE from 'three';
     }
     .navidad-arbol-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-    .navidad-catalogo, .navidad-musica {
+    .navidad-catalogo, .navidad-musica, .navidad-peliculas {
       position: absolute; left: clamp(12px, 3vw, 52px); top: 50%; transform: translateY(-50%);
       width: clamp(218px, 21vw, 262px); padding: 13px 13px 11px;
       max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain;
@@ -201,9 +203,105 @@ import * as THREE from 'three';
       box-shadow: 0 0 20px rgba(0,180,255,.14), inset 0 0 26px rgba(80,190,255,.06);
       display: none; pointer-events: none;
     }
-    .navidad-catalogo.abierto, .navidad-musica.abierto {
+    .navidad-catalogo.abierto, .navidad-musica.abierto, .navidad-peliculas.abierto {
       display: block; pointer-events: auto; animation: nw-panel .26s ease both;
     }
+
+    .navidad-peliculas {
+      width: clamp(258px, 26vw, 322px);
+      background: linear-gradient(180deg, rgba(13,8,4,.94), rgba(3,8,14,.96));
+      border-color: rgba(255,207,122,.36);
+      box-shadow: 0 0 24px rgba(255,165,77,.16), inset 0 0 26px rgba(255,165,77,.05);
+    }
+    .navidad-peliculas-cabecera h2 {
+      margin: 0 24px 2px 0; font-size: .82rem; font-weight: normal; letter-spacing: 1.7px;
+      text-transform: uppercase; color: #ffd9a0; text-shadow: 0 0 9px rgba(255,165,77,.55);
+    }
+    .navidad-peliculas-cabecera p {
+      margin: 0 0 10px; font-size: .60rem; letter-spacing: .7px;
+      color: rgba(143,252,255,.68); text-transform: uppercase;
+    }
+    .navidad-peliculas-form { display: flex; align-items: stretch; gap: 6px; margin: 0 0 9px; }
+    .navidad-peliculas-input {
+      flex: 1 1 auto; min-width: 0; padding: 7px 9px; appearance: none; -webkit-appearance: none;
+      font-family: 'Segoe Script', 'Bradley Hand', 'Brush Script MT', cursive;
+      font-size: .80rem; color: #ffe9c2; background: rgba(0,0,0,.42);
+      border: 1px solid rgba(255,207,122,.28); border-radius: 7px;
+      user-select: text; -webkit-user-select: text;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .navidad-peliculas-input::placeholder {
+      color: rgba(255,207,122,.42); font-family: 'Segoe Script', 'Bradley Hand', cursive;
+    }
+    .navidad-peliculas-input:focus {
+      outline: none; border-color: rgba(255,207,122,.68);
+      box-shadow: 0 0 12px rgba(255,165,77,.2);
+    }
+    .navidad-peliculas-agregar {
+      flex: 0 0 auto; width: 34px; padding: 0; cursor: pointer;
+      appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: center;
+      font-family: inherit; font-size: 1.05rem; line-height: 1; color: #ffe9c2;
+      background: rgba(255,165,77,.12); border: 1px solid rgba(255,207,122,.42); border-radius: 7px;
+      transition: background .15s ease, border-color .15s ease, transform .15s ease;
+    }
+    .navidad-peliculas-agregar:hover, .navidad-peliculas-agregar:focus-visible {
+      background: rgba(255,165,77,.22); border-color: rgba(255,207,122,.78); outline: none; transform: scale(1.04);
+    }
+    .navidad-peliculas-lista {
+      list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px;
+      max-height: 42vh; overflow-y: auto; overscroll-behavior: contain;
+    }
+    .navidad-pelicula {
+      display: flex; align-items: center; gap: 7px; padding: 6px 7px;
+      background: rgba(0,0,0,.36); border: 1px solid rgba(255,207,122,.16); border-radius: 7px;
+      transition: border-color .15s ease, background .15s ease;
+    }
+    .navidad-pelicula:hover { border-color: rgba(255,207,122,.34); background: rgba(255,165,77,.05); }
+    .navidad-pelicula-check {
+      flex: 0 0 auto; width: 19px; height: 19px; padding: 0; cursor: pointer;
+      appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: center;
+      color: #0a120c; background: rgba(0,0,0,.4); border: 1px solid rgba(107,255,184,.5); border-radius: 50%;
+      font-family: inherit; font-size: .72rem; line-height: 1;
+      transition: background .15s ease, border-color .15s ease;
+    }
+    .navidad-pelicula-check:hover, .navidad-pelicula-check:focus-visible {
+      border-color: #6bffb8; background: rgba(107,255,184,.18); outline: none;
+    }
+    .navidad-pelicula.tachada .navidad-pelicula-check { background: #6bffb8; border-color: #6bffb8; }
+    .navidad-pelicula.tachada .navidad-pelicula-check::after { content: "✓"; font-weight: bold; }
+    .navidad-pelicula-texto {
+      flex: 1 1 auto; min-width: 0; outline: none; word-break: break-word;
+      font-family: 'Segoe Script', 'Bradley Hand', 'Brush Script MT', cursive;
+      font-size: .84rem; line-height: 1.3; color: #ffe9c2;
+      user-select: text; -webkit-user-select: text;
+      border-radius: 4px; padding: 1px 2px;
+      transition: background .15s ease, color .15s ease;
+    }
+    .navidad-pelicula-texto:focus { background: rgba(255,207,122,.10); box-shadow: 0 0 0 1px rgba(255,207,122,.3); }
+    .navidad-pelicula.tachada .navidad-pelicula-texto {
+      text-decoration: line-through; text-decoration-thickness: 1.5px;
+      color: rgba(191,248,255,.42);
+    }
+    .navidad-pelicula-borrar {
+      flex: 0 0 auto; width: 20px; height: 20px; padding: 0; cursor: pointer;
+      appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: center;
+      font-family: inherit; font-size: .86rem; line-height: 1; color: rgba(255,143,168,.72);
+      background: transparent; border: 1px solid transparent; border-radius: 5px;
+      transition: color .15s ease, background .15s ease, border-color .15s ease;
+    }
+    .navidad-pelicula-borrar:hover, .navidad-pelicula-borrar:focus-visible {
+      color: #ff8fa8; background: rgba(255,95,154,.14); border-color: rgba(255,95,154,.5); outline: none;
+    }
+    .navidad-peliculas-vacia {
+      margin: 6px 0; font-size: .72rem; line-height: 1.4; text-align: center;
+      color: rgba(255,207,122,.5); font-family: 'Segoe Script', 'Bradley Hand', cursive;
+    }
+    .navidad-peliculas-estado {
+      margin: 9px 0 0; font-size: .56rem; line-height: 1.45; letter-spacing: .3px;
+      color: rgba(191,248,255,.55); text-align: center;
+    }
+    .navidad-peliculas-estado[data-estado="ok"] { color: var(--nw-verde); }
+    .navidad-peliculas-estado[data-estado="error"] { color: #ff8fa8; }
     @keyframes nw-panel {
       from { opacity: 0; transform: translateY(-50%) translateX(-8px); }
       to { opacity: 1; transform: translateY(-50%) translateX(0); }
@@ -466,14 +564,14 @@ import * as THREE from 'three';
       }
       .navidad-halo { right: 50%; top: 43%; transform: translate(50%,-50%); width: 108vw; }
       .navidad-suelo { width: 108vw; }
-      .navidad-catalogo, .navidad-musica {
+      .navidad-catalogo, .navidad-musica, .navidad-peliculas {
         left: 6px; right: 6px; top: auto;
         bottom: calc(6px + env(safe-area-inset-bottom, 0px)); width: auto;
         max-height: calc(100dvh - 20px);
         transform: none; padding: 9px 10px 10px;
       }
-      .navidad-catalogo.abierto, .navidad-musica.abierto { animation: none; }
-      .navidad-cabecera h2, .navidad-musica-cabecera h2 { margin-bottom: 5px; font-size: .82rem; text-align: center; }
+      .navidad-catalogo.abierto, .navidad-musica.abierto, .navidad-peliculas.abierto { animation: none; }
+      .navidad-cabecera h2, .navidad-musica-cabecera h2, .navidad-peliculas-cabecera h2 { margin-bottom: 5px; font-size: .82rem; text-align: center; }
       .navidad-cabecera p, .navidad-ayuda { display: none; }
       .navidad-nube { justify-content: center; margin: 0 0 7px; font-size: .58rem; }
       .navidad-lista { grid-template-columns: repeat(5, minmax(0,1fr)); gap: 5px; }
@@ -489,6 +587,9 @@ import * as THREE from 'three';
       .navidad-musica-estado { font-size: .60rem; }
       .navidad-musica-subir { font-size: .66rem; }
       .navidad-musica-vol { font-size: .58rem; }
+      .navidad-peliculas-cabecera p { margin-bottom: 7px; text-align: center; }
+      .navidad-peliculas-lista { max-height: 30vh; }
+      .navidad-peliculas-input, .navidad-pelicula-texto { font-size: .88rem; }
       .navidad-muneco-menu {
         left: 50%; right: auto; bottom: calc(24vh + env(safe-area-inset-bottom, 0px));
         width: min(280px, 90vw); transform: translateX(-50%);
@@ -508,13 +609,14 @@ import * as THREE from 'three';
         width: min(62vw, 70vh); height: min(96vh, 88vw);
       }
       .navidad-halo { right: -6vw; top: 50%; transform: translateY(-50%); width: 76vw; }
-      .navidad-catalogo, .navidad-musica {
+      .navidad-catalogo, .navidad-musica, .navidad-peliculas {
         left: 8px; right: auto; top: 8px; bottom: 8px; width: 196px;
         max-height: calc(100vh - 16px);
         transform: none; overflow-y: auto; padding: 8px;
       }
-      .navidad-catalogo.abierto, .navidad-musica.abierto { animation: none; }
-      .navidad-cabecera h2, .navidad-musica-cabecera h2 { font-size: .70rem; }
+      .navidad-peliculas { width: 236px; }
+      .navidad-catalogo.abierto, .navidad-musica.abierto, .navidad-peliculas.abierto { animation: none; }
+      .navidad-cabecera h2, .navidad-musica-cabecera h2, .navidad-peliculas-cabecera h2 { font-size: .70rem; }
       .navidad-cabecera p, .navidad-ayuda { display: none; }
       .navidad-nube { margin-bottom: 6px; font-size: .54rem; }
       .navidad-lista { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px; }
@@ -525,6 +627,8 @@ import * as THREE from 'three';
       .navidad-variante { width: 18px; height: 18px; }
       .navidad-variante::before { width: 9px; height: 9px; }
       .navidad-quitar { font-size: .58rem; padding: 6px; }
+      .navidad-peliculas-lista { max-height: 48vh; }
+      .navidad-peliculas-input, .navidad-pelicula-texto { font-size: .74rem; }
       .navidad-muneco-menu { left: auto; right: 12px; bottom: 10px; transform: none; }
       .navidad-aviso { bottom: 14px; }
     }
@@ -547,6 +651,7 @@ import * as THREE from 'three';
       <div class="navidad-menu-titulo">Muneco de nieve</div>
       <button class="navidad-menu-opcion" type="button" data-panel="catalogo">Catalogo de adornos</button>
       <button class="navidad-menu-opcion" type="button" data-panel="musica">Musica</button>
+      <button class="navidad-menu-opcion" type="button" data-panel="peliculas">Lista navidena</button>
       <button class="navidad-menu-opcion" type="button" data-panel="cerrar">Cerrar opciones</button>
     </div>
     <aside class="navidad-catalogo" aria-label="Catalogo de adornos">
@@ -578,6 +683,19 @@ import * as THREE from 'three';
       <input class="navidad-musica-archivo" type="file" accept="audio/*" hidden>
       <p class="navidad-musica-estado" data-estado="local">Sin limite de tamano. Las pistas se guardan en Firebase.</p>
     </aside>
+    <aside class="navidad-peliculas" aria-label="Lista de peliculas navidenas">
+      <button class="navidad-cerrar" type="button" aria-label="Cerrar lista">×</button>
+      <div class="navidad-peliculas-cabecera">
+        <h2>Lista navidena</h2>
+        <p>Peliculas para estas fiestas</p>
+      </div>
+      <form class="navidad-peliculas-form">
+        <input class="navidad-peliculas-input" type="text" maxlength="70" placeholder="Anadir pelicula..." aria-label="Nombre de la pelicula" autocomplete="off">
+        <button class="navidad-peliculas-agregar" type="submit" aria-label="Anadir pelicula">+</button>
+      </form>
+      <ul class="navidad-peliculas-lista"></ul>
+      <p class="navidad-peliculas-estado" data-estado="local">Tus peliculas se guardan solas.</p>
+    </aside>
     <div class="navidad-paleta" aria-label="Colores del adorno"></div>
     <div class="navidad-aviso" role="status" aria-live="polite"></div>
   `;
@@ -601,6 +719,11 @@ import * as THREE from 'three';
   const archivoMusicaEl = overlay.querySelector('.navidad-musica-archivo');
   const botonSubirMusicaEl = overlay.querySelector('.navidad-musica-subir');
   const volumenEl = overlay.querySelector('.navidad-musica-vol input');
+  const peliculasEl = overlay.querySelector('.navidad-peliculas');
+  const listaPeliculasEl = overlay.querySelector('.navidad-peliculas-lista');
+  const formPeliculaEl = overlay.querySelector('.navidad-peliculas-form');
+  const inputPeliculaEl = overlay.querySelector('.navidad-peliculas-input');
+  const estadoPeliculasEl = overlay.querySelector('.navidad-peliculas-estado');
 
   ADORNOS.forEach((adorno) => {
     const envoltura = document.createElement('div');
@@ -642,6 +765,16 @@ import * as THREE from 'three';
     quitarUltimoAdorno();
   });
 
+  formPeliculaEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (agregarPelicula(inputPeliculaEl.value)) {
+      inputPeliculaEl.value = '';
+      inputPeliculaEl.focus();
+    }
+  });
+  formPeliculaEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+
   let activo = false;
   let escenaLista = false;
   let localRestaurado = false;
@@ -678,11 +811,14 @@ import * as THREE from 'three';
   actualizarBotonQuitar();
 
   const musicas = MUSICAS_DEFECTO.slice();
+  const peliculas = [];
   let panelAbierto = null;
   let paletaAbierta = null;
   let musicaIndice = -1;
   let cargandoMusicas = false;
   let musicasNubeCargadas = false;
+  let cargandoPeliculas = false;
+  let peliculasNubeListas = false;
   let tokenMusica = 0;
   const audioMusica = new Audio();
   audioMusica.preload = 'metadata';
@@ -784,6 +920,7 @@ import * as THREE from 'three';
     panelAbierto = null;
     catalogoEl.classList.remove('abierto');
     musicaEl.classList.remove('abierto');
+    peliculasEl.classList.remove('abierto');
     menuEl.querySelectorAll('.navidad-menu-opcion').forEach((btn) => btn.classList.remove('activa'));
   }
 
@@ -810,10 +947,12 @@ import * as THREE from 'three';
     panelAbierto = mismo ? null : nombre;
     catalogoEl.classList.toggle('abierto', panelAbierto === 'catalogo');
     musicaEl.classList.toggle('abierto', panelAbierto === 'musica');
+    peliculasEl.classList.toggle('abierto', panelAbierto === 'peliculas');
     menuEl.querySelectorAll('.navidad-menu-opcion').forEach((btn) => {
       btn.classList.toggle('activa', !mismo && btn.dataset.panel === panelAbierto);
     });
     if (panelAbierto === 'musica' && !musicasNubeCargadas) void cargarMusicasNube();
+    if (panelAbierto === 'peliculas') void cargarPeliculasNube();
   }
 
   munecoHitEl.addEventListener('click', (e) => {
@@ -1238,6 +1377,7 @@ import * as THREE from 'three';
     if (!puntoEnRect(x, y, escenaEl.getBoundingClientRect())) return false;
     if (puntoEnRect(x, y, catalogoEl.getBoundingClientRect())) return false;
     if (puntoEnRect(x, y, musicaEl.getBoundingClientRect())) return false;
+    if (puntoEnRect(x, y, peliculasEl.getBoundingClientRect())) return false;
     if (puntoEnRect(x, y, menuEl.getBoundingClientRect())) return false;
     const menu = window.OpcionesTemas.contenedorMenu;
     if (menu && puntoEnRect(x, y, menu.getBoundingClientRect())) return false;
@@ -1586,10 +1726,10 @@ import * as THREE from 'three';
     const posicionesPorColor = COLORES_LUCES.map(() => []);
     const capas = [];
     const tramos = [
-      { inicio: 0.02, fin: 0.40, vueltas: 2.2, desfase: 1.0, cantidad: 90 },
-      { inicio: 0.07, fin: 0.93, vueltas: 3.6, desfase: 0.15, cantidad: 88 },
-      { inicio: 0.11, fin: 0.89, vueltas: 3.1, desfase: 2.30, cantidad: 80 },
-      { inicio: 0.16, fin: 0.85, vueltas: 2.7, desfase: 4.20, cantidad: 72 }
+      { inicio: 0.05, fin: 0.31, vueltas: 2.4, desfase: 1.0, cantidad: 62 },
+      { inicio: 0.26, fin: 0.54, vueltas: 2.8, desfase: 2.1, cantidad: 76 },
+      { inicio: 0.49, fin: 0.77, vueltas: 3.0, desfase: 3.8, cantidad: 86 },
+      { inicio: 0.72, fin: 0.96, vueltas: 2.6, desfase: 5.3, cantidad: 88 }
     ];
     let bombilla = 0;
 
@@ -2768,6 +2908,220 @@ import * as THREE from 'three';
     devolverAlCatalogo(fantasma, boton);
   }
 
+  function nuevoIdPelicula() {
+    return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function normalizarPelicula(valor) {
+    if (!valor || typeof valor !== 'object') return null;
+    const texto = String(valor.texto || valor.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+    if (!texto) return null;
+    return {
+      id: typeof valor.id === 'string' && valor.id ? valor.id : nuevoIdPelicula(),
+      texto: texto,
+      tachada: Boolean(valor.tachada),
+      creado: typeof valor.creado === 'string' ? valor.creado : new Date().toISOString()
+    };
+  }
+
+  function estadoPeliculas(texto, estado) {
+    if (!estadoPeliculasEl) return;
+    estadoPeliculasEl.textContent = texto;
+    estadoPeliculasEl.dataset.estado = estado || 'local';
+  }
+
+  function guardarPeliculasLocal() {
+    try {
+      if (!peliculas.length) escribirAlmacen(CLAVE_PELICULAS, null);
+      else escribirAlmacen(CLAVE_PELICULAS, JSON.stringify(peliculas));
+    } catch (error) {
+      return;
+    }
+  }
+
+  function leerPeliculasLocal() {
+    let datos = [];
+    try {
+      datos = JSON.parse(leerAlmacen(CLAVE_PELICULAS) || '[]');
+    } catch (error) {
+      datos = [];
+    }
+    if (!Array.isArray(datos)) return;
+    datos.forEach((valor) => {
+      const registro = normalizarPelicula(valor);
+      if (registro && !peliculas.some((p) => p.id === registro.id)) peliculas.push(registro);
+    });
+  }
+
+  function renderizarPeliculas() {
+    if (!listaPeliculasEl) return;
+    listaPeliculasEl.innerHTML = '';
+    if (!peliculas.length) {
+      const vacio = document.createElement('li');
+      vacio.className = 'navidad-peliculas-vacia';
+      vacio.textContent = 'Aun no hay peliculas. Anade tu favorita.';
+      listaPeliculasEl.appendChild(vacio);
+      return;
+    }
+    peliculas.forEach((pelicula) => {
+      const item = document.createElement('li');
+      item.className = 'navidad-pelicula' + (pelicula.tachada ? ' tachada' : '');
+      item.dataset.id = pelicula.id;
+
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.className = 'navidad-pelicula-check';
+      check.setAttribute('aria-label', pelicula.tachada ? 'Quitar tachado de ' + pelicula.texto : 'Tachar ' + pelicula.texto);
+      check.setAttribute('aria-pressed', String(pelicula.tachada));
+      check.title = pelicula.tachada ? 'Quitar tachado' : 'Tachar';
+      check.addEventListener('click', (e) => {
+        e.stopPropagation();
+        alternarPeliculaTachada(pelicula.id);
+      });
+
+      const texto = document.createElement('span');
+      texto.className = 'navidad-pelicula-texto';
+      texto.contentEditable = 'true';
+      texto.spellcheck = false;
+      texto.textContent = pelicula.texto;
+      texto.title = 'Toca para editar';
+      texto.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          texto.blur();
+        } else if (e.key === 'Escape') {
+          texto.textContent = pelicula.texto;
+          texto.blur();
+        }
+      });
+      texto.addEventListener('blur', () => {
+        const nuevo = texto.textContent.replace(/\s+/g, ' ').trim().slice(0, 70);
+        if (!nuevo) {
+          texto.textContent = pelicula.texto;
+          return;
+        }
+        if (nuevo === pelicula.texto) {
+          texto.textContent = nuevo;
+          return;
+        }
+        pelicula.texto = nuevo;
+        texto.textContent = nuevo;
+        persistirPeliculas();
+      });
+
+      const borrar = document.createElement('button');
+      borrar.type = 'button';
+      borrar.className = 'navidad-pelicula-borrar';
+      borrar.setAttribute('aria-label', 'Eliminar ' + pelicula.texto);
+      borrar.title = 'Eliminar';
+      borrar.textContent = '×';
+      borrar.addEventListener('click', (e) => {
+        e.stopPropagation();
+        eliminarPelicula(pelicula.id);
+      });
+
+      item.appendChild(check);
+      item.appendChild(texto);
+      item.appendChild(borrar);
+      listaPeliculasEl.appendChild(item);
+    });
+  }
+
+  function persistirPeliculas() {
+    guardarPeliculasLocal();
+    void guardarPeliculasNube();
+  }
+
+  function alternarPeliculaTachada(id) {
+    const pelicula = peliculas.find((p) => p.id === id);
+    if (!pelicula) return;
+    pelicula.tachada = !pelicula.tachada;
+    renderizarPeliculas();
+    persistirPeliculas();
+  }
+
+  function eliminarPelicula(id) {
+    const indice = peliculas.findIndex((p) => p.id === id);
+    if (indice < 0) return;
+    peliculas.splice(indice, 1);
+    renderizarPeliculas();
+    persistirPeliculas();
+  }
+
+  function agregarPelicula(texto) {
+    const limpio = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+    if (!limpio) return false;
+    peliculas.push({
+      id: nuevoIdPelicula(),
+      texto: limpio,
+      tachada: false,
+      creado: new Date().toISOString()
+    });
+    renderizarPeliculas();
+    persistirPeliculas();
+    return true;
+  }
+
+  function urlNubePeliculas() {
+    return NUBE_BASE + '/' + NUBE_RUTA_PELICULAS + '.json';
+  }
+
+  async function guardarPeliculasNube() {
+    if (!peliculasNubeListas) return;
+    try {
+      const respuesta = await pedirConTiempo(urlNubePeliculas(), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(peliculas)
+      });
+      if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
+      estadoPeliculas('Lista guardada en Firebase.', 'ok');
+    } catch (error) {
+      estadoPeliculas('Guardado local. Sin conexion.', 'local');
+    }
+  }
+
+  async function cargarPeliculasNube() {
+    if (cargandoPeliculas || peliculasNubeListas) return;
+    cargandoPeliculas = true;
+    estadoPeliculas('Buscando lista en Firebase...', 'guardando');
+    try {
+      const respuesta = await pedirConTiempo(urlNubePeliculas(), { headers: { Accept: 'application/json' } });
+      if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
+      const datos = await respuesta.json();
+      let lista = [];
+      if (Array.isArray(datos)) {
+        lista = datos;
+      } else if (datos && typeof datos === 'object') {
+        lista = Object.keys(datos).map((id) => Object.assign({ id: id }, datos[id]));
+      }
+      let cambios = false;
+      lista.forEach((valor) => {
+        const registro = normalizarPelicula(valor);
+        if (!registro) return;
+        if (!peliculas.some((p) => p.id === registro.id)) {
+          peliculas.push(registro);
+          cambios = true;
+        }
+      });
+      peliculasNubeListas = true;
+      if (cambios) {
+        renderizarPeliculas();
+        guardarPeliculasLocal();
+      }
+      if (peliculas.length > lista.length) {
+        await guardarPeliculasNube();
+      } else {
+        estadoPeliculas('Lista sincronizada con Firebase.', 'ok');
+      }
+    } catch (error) {
+      peliculasNubeListas = true;
+      estadoPeliculas('Guardado local. Sin conexion.', 'local');
+    } finally {
+      cargandoPeliculas = false;
+    }
+  }
+
   function urlNube(id) {
     return NUBE_BASE + '/' + NUBE_RUTA + (id ? '/' + encodeURIComponent(id) : '') + '.json';
   }
@@ -2947,9 +3301,12 @@ import * as THREE from 'three';
     const guardada = parseInt(leerAlmacen(CLAVE_MUSICA_SEL) || '-1', 10);
     musicaIndice = guardada >= 0 && guardada < musicas.length ? guardada : -1;
     renderizarMusicas();
+    leerPeliculasLocal();
+    renderizarPeliculas();
     estadoNube('Conectando nube', 'guardando');
     void sincronizarNube();
     void cargarMusicasNube();
+    void cargarPeliculasNube();
     if (!intervaloNube) {
       intervaloNube = setInterval(() => {
         if (activo && !document.hidden) void sincronizarNube();
@@ -3028,6 +3385,7 @@ import * as THREE from 'three';
     sincronizar: () => sincronizarNube(),
     quitarUltimo: () => quitarUltimoAdorno(),
     estrellaPermitida: () => esDiaEstrella(),
-    nube: () => ({ url: NUBE_BASE, ruta: NUBE_RUTA, pendientes: leerPendientes().length, borrados: leerBorrados().length })
+    peliculas: () => peliculas.map((p) => ({ id: p.id, texto: p.texto, tachada: p.tachada, creado: p.creado })),
+    nube: () => ({ url: NUBE_BASE, ruta: NUBE_RUTA, rutaPeliculas: NUBE_RUTA_PELICULAS, pendientes: leerPendientes().length, borrados: leerBorrados().length })
   };
 })();

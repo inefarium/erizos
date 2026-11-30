@@ -36,7 +36,13 @@ declare global {
       sincronizar: () => Promise<boolean>;
       quitarUltimo: () => boolean;
       estrellaPermitida: () => boolean;
-      nube: () => { url: string; ruta: string; pendientes: number; borrados: number };
+      peliculas: () => Array<{
+        id: string;
+        texto: string;
+        tachada: boolean;
+        creado: string;
+      }>;
+      nube: () => { url: string; ruta: string; rutaPeliculas: string; pendientes: number; borrados: number };
     };
   }
 }

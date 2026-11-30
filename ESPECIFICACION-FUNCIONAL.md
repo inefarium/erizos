@@ -457,6 +457,8 @@ window.CalabazaHalloween = {
 | RF-13.21 | Mantener los borrados pendientes en `localStorage` para que un adorno eliminado sin conexión no reaparezca al sincronizar | Alta |
 | RF-13.22 | Adaptar escena, paneles, menú del muñeco, tipografías y cámara 3D a móvil y tablet sin cortes ni solapamientos | Alta |
 | RF-13.23 | Aumentar el tamaño del árbol manteniendo su estilo holográfico y sin desbordar el lienzo | Media |
+| RF-13.24 | Ofrecer una lista navideña de películas con tipografía cursiva, añadir, editar, tachar y eliminar entradas | Alta |
+| RF-13.25 | Guardar la lista de películas en `localStorage` y sincronizarla con Firebase, con un panel algo mayor que el catálogo | Alta |
 
 **Nube:**
 
@@ -469,7 +471,7 @@ window.CalabazaHalloween = {
 - Sin conexión: modo local; los adornos se mantienen y se encolan para subirlos después. Los borrados también se encolan y se aplican al reconectar.
 - Si dos estrellas llegan de fuentes distintas, solo se restaura la primera.
 
-**API pública:** `window.NavidadChamoys = { activar(), desactivar(), adornos(), activo(), registros(), sincronizar(), quitarUltimo(), estrellaPermitida(), nube() }`.
+**API pública:** `window.NavidadChamoys = { activar(), desactivar(), adornos(), activo(), registros(), sincronizar(), quitarUltimo(), estrellaPermitida(), peliculas(), nube() }`.
 
 ### 7.14 RF-14 - Libro de fotos (`libro.html`)
 
@@ -567,6 +569,7 @@ abierto --(Cerrar/Escape)--> cerrado
 | `navidad_chamoys_borrados_v2` | IDs de adornos pendientes de borrar en la nube | `navidad-chamoys.js` |
 | `navidad_chamoys_musicas_v1` | Metadatos de pistas subidas y, en registros antiguos, su data URL | `navidad-chamoys.js` |
 | `navidad_chamoys_musica_sel_v1` | Índice de la pista de Navidad elegida | `navidad-chamoys.js` |
+| `navidad_chamoys_peliculas_v1` | JSON con la lista navideña de películas (texto y tachado) | `navidad-chamoys.js` |
 
 ### 9.2 Esquema de películas
 
@@ -649,6 +652,23 @@ calabaza/navidad/musicas_datos/<id>/<indice> = "base64..."
 - No hay límite de tamaño en el cliente. El límite real depende de las reglas y la cuota de Firebase RTDB.
 - Al reproducir una pista en la nube, se descargan sus partes y se reconstruye un `Blob` para el reproductor.
 - Los registros antiguos con `data` (data URL) siguen siendo compatibles.
+
+### 9.7 Firebase Realtime Database (lista navideña de películas)
+
+```text
+calabaza/navidad/peliculas/<indice> = {
+  "id": "...",
+  "texto": "Nombre de la pelicula",
+  "tachada": false,
+  "creado": "ISO 8601"
+}
+```
+
+- La lista completa se guarda como arreglo; Firebase la expone indexada por posición.
+- Lectura: `GET .../calabaza/navidad/peliculas.json`.
+- Escritura: `PUT .../calabaza/navidad/peliculas.json` reemplaza la lista completa.
+- Sin conexión se conserva la copia local y se reintenta al abrir el panel o reactivar el tema.
+- Al fusionar, se conservan las entradas locales que aún no estén en la nube.
 
 ---
 
@@ -928,3 +948,4 @@ Una modificación se considera terminada cuando:
 | 1.1 | 2026-11-23 | Navidad de Chamoys: árbol sólido y frontal, 10 adornos, estrella bloqueada al 25 de diciembre y rendimiento |
 | 1.2 | 2026-11-24 | Navidad de Chamoys: persistencia migrada a la Firebase compartida, en la ruta `calabaza/navidad/adornos`, sin credenciales ni backend propio |
 | 1.3 | 2026-11-25 | Navidad de Chamoys: colocación de adornos por proyección 3D, árbol más grande, limpieza de adornos locales/nube y música sin límite de 4 MB mediante partes en Firebase |
+| 1.4 | 2026-11-30 | Navidad de Chamoys: lista navideña de películas con cursiva, edición, tachado y persistencia local/Firebase; luces superiores redistribuidas |
