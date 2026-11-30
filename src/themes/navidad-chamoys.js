@@ -1273,6 +1273,8 @@ import * as THREE from 'three';
   }
 
   async function enviarMusica(pista, archivo) {
+    if (!pista || !archivo || pista.subiendo) return false;
+    pista.subiendo = true;
     const total = Math.max(1, Math.ceil(archivo.size / MUSICA_CHUNK_BYTES));
     pista.partes = total;
     estadoMusica('Subiendo ' + pista.nombre + ' 0%...', 'guardando');
@@ -1306,12 +1308,23 @@ import * as THREE from 'three';
       if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
       pista.enNube = true;
       guardarMusicasLocal();
+      void guardarMusicaIDB({
+        id: pista.id,
+        nombre: pista.nombre,
+        creado: pista.creado,
+        tamano: pista.tamano,
+        mime: pista.mime,
+        partes: total,
+        blob: archivo
+      });
       estadoMusica('Musica guardada en Firebase (' + total + ' parte' + (total === 1 ? '' : 's') + ').', 'ok');
       return true;
     } catch (error) {
       pista.partes = 0;
       estadoMusica('Guardada en este dispositivo. No se pudo subir a Firebase.', 'error');
       return false;
+    } finally {
+      pista.subiendo = false;
     }
   }
 
@@ -1370,9 +1383,12 @@ import * as THREE from 'three';
           existente.url = URL.createObjectURL(valor.blob);
           if (!existente.mime && valor.mime) existente.mime = valor.mime;
         }
+        if (!existente.partes && !existente.enNube && !existente.subiendo) {
+          void enviarMusica(existente, valor.blob);
+        }
         return;
       }
-      musicas.push({
+      const pista = {
         id: valor.id,
         nombre: String(valor.nombre || 'Musica').slice(0, 80),
         url: URL.createObjectURL(valor.blob),
@@ -1382,7 +1398,9 @@ import * as THREE from 'three';
         partes: Math.max(0, Math.floor(Number(valor.partes) || 0)),
         subida: true,
         local: true
-      });
+      };
+      musicas.push(pista);
+      if (!pista.partes) void enviarMusica(pista, valor.blob);
       agregadas++;
     });
     if (agregadas) {
