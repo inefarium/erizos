@@ -670,7 +670,7 @@ import * as THREE from 'three';
       <button class="navidad-cerrar" type="button" aria-label="Cerrar catalogo">×</button>
       <div class="navidad-cabecera">
         <h2>Catalogo de adornos</h2>
-        <p>Arrastra al arbol</p>
+        
         <div class="navidad-nube" data-estado="local"><i></i><span>Guardado local</span></div>
       </div>
       <div class="navidad-lista"></div>
@@ -698,8 +698,8 @@ import * as THREE from 'three';
     <aside class="navidad-peliculas" aria-label="Lista de peliculas navidenas">
       <button class="navidad-cerrar" type="button" aria-label="Cerrar lista">×</button>
       <div class="navidad-peliculas-cabecera">
-        <h2>Lista navidena</h2>
-        <p>Peliculas para estas fiestas</p>
+        <h2>Lista navideña xD</h2>
+        
       </div>
       <form class="navidad-peliculas-form">
         <input class="navidad-peliculas-input" type="text" maxlength="70" placeholder="Anadir pelicula..." aria-label="Nombre de la pelicula" autocomplete="off">
@@ -1392,7 +1392,7 @@ import * as THREE from 'three';
           else estadoMusica('Pistas actualizadas desde Firebase.', 'ok');
         }
       } else if (!silencioso) {
-        estadoMusica('Musicas sincronizadas con Firebase.', 'ok');
+        estadoMusica('Musicas sincronizadas :3', 'ok');
       }
       return true;
     } catch (error) {
@@ -3325,7 +3325,7 @@ import * as THREE from 'three';
       if (peliculas.length > lista.length) {
         await guardarPeliculasNube();
       } else {
-        estadoPeliculas('Lista sincronizada con Firebase.', 'ok');
+        estadoPeliculas('Lista sincronizada!', 'ok');
       }
     } catch (error) {
       peliculasNubeListas = true;
@@ -3485,9 +3485,9 @@ import * as THREE from 'three';
         actualizarBotonQuitar();
         const etiquetaAgregado = (ADORNOS_POR_TIPO.get(tipoAgregado) || {}).etiqueta || 'Adorno';
         const etiquetaRetirado = (ADORNOS_POR_TIPO.get(tipoRetirado) || {}).etiqueta || 'Adorno';
-        if (agregados && retirados) mostrarAviso('Alguien actualizo el arbol (+' + agregados + ' / -' + retirados + ').');
-        else if (agregados) mostrarAviso(agregados === 1 ? 'Alguien coloco: ' + etiquetaAgregado + '.' : 'Alguien coloco ' + agregados + ' adornos.');
-        else if (retirados) mostrarAviso(retirados === 1 ? 'Alguien retiro: ' + etiquetaRetirado + '.' : 'Alguien retiro ' + retirados + ' adornos.');
+        if (agregados && retirados) mostrarAviso('Se actualizo el arbol! (+' + agregados + ' / -' + retirados + ').');
+        else if (agregados) mostrarAviso(agregados === 1 ? 'Se coloco: ' + etiquetaAgregado + '.' : 'Se coloco ' + agregados + ' adornos.');
+        else if (retirados) mostrarAviso(retirados === 1 ? 'Se retiro: ' + etiquetaRetirado + '.' : 'Se retiro ' + retirados + ' adornos.');
       }
       const pendientesOk = await subirPendientes();
       if (pendientesOk && borradosOk) estadoNube('Nube al dia · ' + adornosColocados.length + ' adornos', 'nube');
