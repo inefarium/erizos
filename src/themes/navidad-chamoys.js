@@ -41,7 +41,7 @@ import * as THREE from 'three';
   const MUSICA_VOL = 0.32;
   const MUSICA_CHUNK_BYTES = 600000;
   const INTERVALO_SINCRONIA = 2000;
-  const INTERVALO_MUSICA = 6000;
+  const INTERVALO_MUSICA = 2000;
   const IDB_NOMBRE = 'navidad_chamoys_v1';
   const IDB_ALMACEN = 'musicas';
   const IDB_VERSION = 1;
@@ -1078,6 +1078,29 @@ import * as THREE from 'three';
     else escribirAlmacen(CLAVE_MUSICAS, JSON.stringify(subidas));
   }
 
+  function clavePista(nombre) {
+    const base = String(nombre || '')
+      .toLowerCase()
+      .replace(/spotidownloader(?:\.com)?/g, ' ');
+    const sinAcentos = typeof base.normalize === 'function'
+      ? base.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      : base;
+    return sinAcentos
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function buscarPista(nombre, id) {
+    if (id) {
+      const porId = musicas.find((pista) => pista.id === id);
+      if (porId) return porId;
+    }
+    const clave = clavePista(nombre);
+    if (!clave) return null;
+    return musicas.find((pista) => clavePista(pista.nombre) === clave) || null;
+  }
+
   function leerMusicasLocal() {
     let datos = [];
     try {
@@ -1089,13 +1112,12 @@ import * as THREE from 'three';
     datos.forEach((valor) => {
       if (!valor || typeof valor !== 'object') return;
       const nombre = String(valor.nombre || 'Musica').slice(0, 80);
-      if (/Last Christmas|Spotidownloader|Wham/i.test(nombre)) return;
       const data = typeof valor.data === 'string' ? valor.data : '';
       const dataValida = data.startsWith('data:audio') || /^https?:/i.test(data);
       const partes = Math.max(0, Math.floor(Number(valor.partes) || 0));
       if (!dataValida && !partes) return;
       const id = typeof valor.id === 'string' && valor.id ? valor.id : nuevoId();
-      if (musicas.some((pista) => pista.id === id)) return;
+      if (buscarPista(nombre, id)) return;
       musicas.push({
         id: id,
         nombre: String(valor.nombre || 'Musica').slice(0, 80),
@@ -1240,11 +1262,14 @@ import * as THREE from 'three';
     const partes = Math.max(0, Math.floor(Number(valor.partes) || 0));
     if (!dataValida && !partes) return false;
     const nombreNube = String(valor.nombre || 'Musica').slice(0, 80);
-    if (/Last Christmas|Spotidownloader|Wham/i.test(nombreNube)) return false;
     const id = String(valor.id || '').trim() || nuevoId();
-    const existente = musicas.find((pista) => pista.id === id);
+    const existente = buscarPista(nombreNube, id);
     if (existente) {
       let cambio = false;
+      if (!existente.defecto && existente.id !== id && !existente.partes) {
+        existente.id = id;
+        cambio = true;
+      }
       if (!existente.data && !existente.partes && partes) {
         existente.partes = partes;
         cambio = true;
@@ -1270,6 +1295,16 @@ import * as THREE from 'three';
       subida: true
     });
     return 'nueva';
+  }
+
+  function reintentarSubidasPendientes() {
+    const ahora = Date.now();
+    musicas.forEach((pista) => {
+      if (!pista.blobLocal || pista.partes || pista.enNube || pista.subiendo) return;
+      if (pista.ultimoIntento && ahora - pista.ultimoIntento < 30000) return;
+      pista.ultimoIntento = ahora;
+      void enviarMusica(pista, pista.blobLocal);
+    });
   }
 
   async function enviarMusica(pista, archivo) {
@@ -1307,6 +1342,8 @@ import * as THREE from 'three';
       });
       if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
       pista.enNube = true;
+      pista.blobLocal = null;
+      pista.ultimoIntento = 0;
       guardarMusicasLocal();
       void guardarMusicaIDB({
         id: pista.id,
@@ -1363,6 +1400,7 @@ import * as THREE from 'three';
       return false;
     } finally {
       cargandoMusicas = false;
+      reintentarSubidasPendientes();
     }
   }
 
@@ -1377,14 +1415,14 @@ import * as THREE from 'three';
     registros.forEach((valor) => {
       if (!valor || typeof valor.id !== 'string' || !valor.id) return;
       if (!(valor.blob instanceof Blob)) return;
-      const existente = musicas.find((pista) => pista.id === valor.id);
+      const existente = buscarPista(valor.nombre, valor.id);
       if (existente) {
         if (!existente.url && !existente.data) {
           existente.url = URL.createObjectURL(valor.blob);
           if (!existente.mime && valor.mime) existente.mime = valor.mime;
         }
-        if (!existente.partes && !existente.enNube && !existente.subiendo) {
-          void enviarMusica(existente, valor.blob);
+        if (!existente.partes && !existente.enNube) {
+          existente.blobLocal = valor.blob;
         }
         return;
       }
@@ -1399,8 +1437,8 @@ import * as THREE from 'three';
         subida: true,
         local: true
       };
+      if (!pista.partes) pista.blobLocal = valor.blob;
       musicas.push(pista);
-      if (!pista.partes) void enviarMusica(pista, valor.blob);
       agregadas++;
     });
     if (agregadas) {
@@ -1459,7 +1497,8 @@ import * as THREE from 'three';
       mime: mimeAudio(nombreArchivo, archivo.type),
       partes: 0,
       subida: true,
-      local: true
+      local: true,
+      blobLocal: archivo
     };
     musicas.push(pista);
     renderizarMusicas();
@@ -1475,6 +1514,7 @@ import * as THREE from 'three';
       if (!guardada) return;
       estadoMusica('Pista guardada en este dispositivo. Subiendo a Firebase...', 'ok');
     });
+    pista.ultimoIntento = Date.now();
     void enviarMusica(pista, archivo);
   }
 

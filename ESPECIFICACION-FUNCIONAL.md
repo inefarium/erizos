@@ -654,6 +654,9 @@ calabaza/navidad/musicas_datos/<id>/<indice> = "base64..."
 
 - El audio se divide en partes de 600000 bytes antes de convertirlo a base64.
 - Primero se suben todas las partes y al final el metadato con `partes`; si falta el metadato la pista se ignora.
+- Al cargar la nube se eliminan duplicados por titulo normalizado (sin prefijos de descarga como `SpotiDownloader`, sin acentos ni signos), de modo que la misma cancion subida varias veces se muestra una sola vez.
+- La lista de metadatos se refresca cada 2 s en todos los dispositivos para que una pista subida en uno aparezca casi al instante en los demas.
+- La copia local (IndexedDB) se sincroniza con la nube en ambos sentidos; si una pista local no existe en Firebase se reintenta la subida automaticamente.
 - No hay límite de tamaño en el cliente. El límite real depende de las reglas y la cuota de Firebase RTDB.
 - Al reproducir una pista en la nube, se descargan sus partes y se reconstruye un `Blob` para el reproductor.
 - Los registros antiguos con `data` (data URL) siguen siendo compatibles.
@@ -955,3 +958,4 @@ Una modificación se considera terminada cuando:
 | 1.3 | 2026-11-25 | Navidad de Chamoys: colocación de adornos por proyección 3D, árbol más grande, limpieza de adornos locales/nube y música sin límite de 4 MB mediante partes en Firebase |
 | 1.4 | 2026-11-30 | Navidad de Chamoys: lista navideña de películas con cursiva, edición, tachado y persistencia local/Firebase; luces superiores redistribuidas |
 | 1.5 | 2026-11-30 | Navidad de Chamoys: sincronización de adornos cada ~2 s con altas/bajas remotas, música persistida en IndexedDB y refresco periódico de pistas; ajustes táctiles móvil/PC |
+| 1.6 | 2026-11-30 | Navidad de Chamoys: música visible entre móvil y PC al instante (refresco cada 2 s), se elimina el filtro que ocultaba pistas de "Last Christmas"/"Wham!" y se deduplican pistas por título normalizado |
