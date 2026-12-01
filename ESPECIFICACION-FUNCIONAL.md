@@ -462,6 +462,7 @@ window.CalabazaHalloween = {
 | RF-13.26 | Refrescar los adornos cada ~2 s y reflejar en tiempo real las altas y bajas hechas desde otros dispositivos | Alta |
 | RF-13.27 | Conservar la música cargada en IndexedDB para que sobreviva a recargas aunque la subida a Firebase falle o siga en curso | Alta |
 | RF-13.28 | Refrescar periódicamente las pistas de Firebase y adaptar controles táctiles y escena a móvil, tablet y escritorio | Media |
+| RF-13.29 | Sincronizar la lista de películas cada ~2 s en ambos sentidos (altas, ediciones, tachados y borrados) sin avisos, con fusión por fecha y borrados persistentes | Alta |
 
 **Nube:**
 
@@ -668,15 +669,19 @@ calabaza/navidad/peliculas/<indice> = {
   "id": "...",
   "texto": "Nombre de la pelicula",
   "tachada": false,
-  "creado": "ISO 8601"
+  "creado": "ISO 8601",
+  "actualizado": "ISO 8601"
 }
 ```
 
 - La lista completa se guarda como arreglo; Firebase la expone indexada por posición.
 - Lectura: `GET .../calabaza/navidad/peliculas.json`.
 - Escritura: `PUT .../calabaza/navidad/peliculas.json` reemplaza la lista completa.
-- Sin conexión se conserva la copia local y se reintenta al abrir el panel o reactivar el tema.
-- Al fusionar, se conservan las entradas locales que aún no estén en la nube.
+- La sincronización es bidireccional y automática cada ~2 s: altas, ediciones, tachados y borrados se reflejan en todos los dispositivos sin avisos.
+- Cada entrada tiene `actualizado`; al fusionar gana la versión con fecha más reciente (last-write-wins).
+- Los borrados locales se conservan temporalmente en `navidad_chamoys_peliculas_borradas_v1` hasta que la lista se suba, para que una entrada eliminada no reaparezca al leer la nube.
+- Sin conexión se conserva la copia local y se reintenta en la siguiente sincronización.
+- Los cambios locales pendientes se envían en la siguiente pasada y no se pierden si la nube falla.
 
 ---
 
@@ -959,3 +964,4 @@ Una modificación se considera terminada cuando:
 | 1.4 | 2026-11-30 | Navidad de Chamoys: lista navideña de películas con cursiva, edición, tachado y persistencia local/Firebase; luces superiores redistribuidas |
 | 1.5 | 2026-11-30 | Navidad de Chamoys: sincronización de adornos cada ~2 s con altas/bajas remotas, música persistida en IndexedDB y refresco periódico de pistas; ajustes táctiles móvil/PC |
 | 1.6 | 2026-11-30 | Navidad de Chamoys: música visible entre móvil y PC al instante (refresco cada 2 s), se elimina el filtro que ocultaba pistas de "Last Christmas"/"Wham!" y se deduplican pistas por título normalizado |
+| 1.7 | 2026-12-01 | Navidad de Chamoys: lista navideña sincronizada en tiempo real entre dispositivos (altas, ediciones, tachados y borrados), sin avisos; fusión por `actualizado` y borrados locales persistentes |

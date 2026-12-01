@@ -34,6 +34,7 @@ import * as THREE from 'three';
   const NUBE_RUTA_MUSICA_DATOS = 'calabaza/navidad/musicas_datos';
   const NUBE_RUTA_PELICULAS = 'calabaza/navidad/peliculas';
   const CLAVE_PELICULAS = 'navidad_chamoys_peliculas_v1';
+  const CLAVE_PELICULAS_BORRADAS = 'navidad_chamoys_peliculas_borradas_v1';
   const LADO_COPO = 64;
   const RADIO_COPO = 24;
   const NIVELES_ARBOL = 6;
@@ -786,6 +787,7 @@ import * as THREE from 'three';
     }
   });
   formPeliculaEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  listaPeliculasEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   let activo = false;
   let escenaLista = false;
@@ -824,13 +826,16 @@ import * as THREE from 'three';
 
   const musicas = MUSICAS_DEFECTO.slice();
   const peliculas = [];
+  const borradosPeliculas = new Set();
   let panelAbierto = null;
   let paletaAbierta = null;
   let musicaIndice = -1;
   let cargandoMusicas = false;
   let musicasNubeCargadas = false;
-  let cargandoPeliculas = false;
-  let peliculasNubeListas = false;
+  let sincronizandoPeliculas = false;
+  let guardadoPeliculasTimer = null;
+  let peliculaEditando = null;
+  let peliculasRenderPendiente = false;
   let tokenMusica = 0;
   const audioMusica = new Audio();
   audioMusica.preload = 'metadata';
@@ -1000,6 +1005,11 @@ import * as THREE from 'three';
 
   function cerrarPaneles() {
     cerrarPaleta();
+    if (peliculaEditando && document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+    peliculaEditando = null;
+    peliculasRenderPendiente = false;
     panelAbierto = null;
     catalogoEl.classList.remove('abierto');
     musicaEl.classList.remove('abierto');
@@ -3125,15 +3135,36 @@ import * as THREE from 'three';
     return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
 
+  function idPeliculaEstable(texto, creado) {
+    const base = String(texto || '') + '|' + String(creado || '');
+    let hash = 0;
+    for (let i = 0; i < base.length; i++) hash = (hash * 31 + base.charCodeAt(i)) | 0;
+    return 'p' + (hash >>> 0).toString(36);
+  }
+
   function normalizarPelicula(valor) {
     if (!valor || typeof valor !== 'object') return null;
     const texto = String(valor.texto || valor.nombre || '').replace(/\s+/g, ' ').trim().slice(0, 70);
     if (!texto) return null;
+    const creado = typeof valor.creado === 'string' && valor.creado ? valor.creado : new Date().toISOString();
     return {
-      id: typeof valor.id === 'string' && valor.id ? valor.id : nuevoIdPelicula(),
+      id: typeof valor.id === 'string' && valor.id ? valor.id : idPeliculaEstable(texto, creado),
       texto: texto,
       tachada: Boolean(valor.tachada),
-      creado: typeof valor.creado === 'string' ? valor.creado : new Date().toISOString()
+      creado: creado,
+      actualizado: typeof valor.actualizado === 'string' && valor.actualizado ? valor.actualizado : creado,
+      pendiente: Boolean(valor.pendiente),
+      sincronizado: Boolean(valor.sincronizado)
+    };
+  }
+
+  function serializarPelicula(pelicula) {
+    return {
+      id: pelicula.id,
+      texto: pelicula.texto,
+      tachada: Boolean(pelicula.tachada),
+      creado: pelicula.creado,
+      actualizado: pelicula.actualizado || pelicula.creado
     };
   }
 
@@ -3145,8 +3176,26 @@ import * as THREE from 'three';
 
   function guardarPeliculasLocal() {
     try {
-      if (!peliculas.length) escribirAlmacen(CLAVE_PELICULAS, null);
-      else escribirAlmacen(CLAVE_PELICULAS, JSON.stringify(peliculas));
+      if (!peliculas.length) {
+        escribirAlmacen(CLAVE_PELICULAS, null);
+      } else {
+        const datos = peliculas.map((pelicula) => {
+          const registro = serializarPelicula(pelicula);
+          registro.pendiente = Boolean(pelicula.pendiente);
+          registro.sincronizado = Boolean(pelicula.sincronizado);
+          return registro;
+        });
+        escribirAlmacen(CLAVE_PELICULAS, JSON.stringify(datos));
+      }
+    } catch (error) {
+      return;
+    }
+  }
+
+  function guardarBorradosPeliculas() {
+    try {
+      if (!borradosPeliculas.size) escribirAlmacen(CLAVE_PELICULAS_BORRADAS, null);
+      else escribirAlmacen(CLAVE_PELICULAS_BORRADAS, JSON.stringify(Array.from(borradosPeliculas)));
     } catch (error) {
       return;
     }
@@ -3159,15 +3208,31 @@ import * as THREE from 'three';
     } catch (error) {
       datos = [];
     }
-    if (!Array.isArray(datos)) return;
-    datos.forEach((valor) => {
-      const registro = normalizarPelicula(valor);
-      if (registro && !peliculas.some((p) => p.id === registro.id)) peliculas.push(registro);
-    });
+    if (Array.isArray(datos)) {
+      datos.forEach((valor) => {
+        const registro = normalizarPelicula(valor);
+        if (registro && !peliculas.some((p) => p.id === registro.id)) peliculas.push(registro);
+      });
+    }
+    let borrados = [];
+    try {
+      borrados = JSON.parse(leerAlmacen(CLAVE_PELICULAS_BORRADAS) || '[]');
+    } catch (error) {
+      borrados = [];
+    }
+    if (Array.isArray(borrados)) {
+      borrados.forEach((id) => {
+        if (typeof id === 'string' && id) borradosPeliculas.add(id);
+      });
+    }
   }
 
   function renderizarPeliculas() {
     if (!listaPeliculasEl) return;
+    if (peliculaEditando) {
+      peliculasRenderPendiente = true;
+      return;
+    }
     listaPeliculasEl.innerHTML = '';
     if (!peliculas.length) {
       const vacio = document.createElement('li');
@@ -3207,7 +3272,17 @@ import * as THREE from 'three';
           texto.blur();
         }
       });
+      texto.addEventListener('focus', () => {
+        peliculaEditando = pelicula.id;
+      });
       texto.addEventListener('blur', () => {
+        peliculaEditando = null;
+        if (peliculasRenderPendiente) {
+          peliculasRenderPendiente = false;
+          setTimeout(() => {
+            if (!peliculaEditando) renderizarPeliculas();
+          }, 0);
+        }
         const nuevo = texto.textContent.replace(/\s+/g, ' ').trim().slice(0, 70);
         if (!nuevo) {
           texto.textContent = pelicula.texto;
@@ -3218,6 +3293,9 @@ import * as THREE from 'three';
           return;
         }
         pelicula.texto = nuevo;
+        pelicula.actualizado = new Date().toISOString();
+        pelicula.pendiente = true;
+        pelicula.sincronizado = false;
         texto.textContent = nuevo;
         persistirPeliculas();
       });
@@ -3242,13 +3320,20 @@ import * as THREE from 'three';
 
   function persistirPeliculas() {
     guardarPeliculasLocal();
-    void guardarPeliculasNube();
+    if (guardadoPeliculasTimer) clearTimeout(guardadoPeliculasTimer);
+    guardadoPeliculasTimer = setTimeout(() => {
+      guardadoPeliculasTimer = null;
+      void sincronizarPeliculasNube();
+    }, 120);
   }
 
   function alternarPeliculaTachada(id) {
     const pelicula = peliculas.find((p) => p.id === id);
     if (!pelicula) return;
     pelicula.tachada = !pelicula.tachada;
+    pelicula.actualizado = new Date().toISOString();
+    pelicula.pendiente = true;
+    pelicula.sincronizado = false;
     renderizarPeliculas();
     persistirPeliculas();
   }
@@ -3256,7 +3341,9 @@ import * as THREE from 'three';
   function eliminarPelicula(id) {
     const indice = peliculas.findIndex((p) => p.id === id);
     if (indice < 0) return;
-    peliculas.splice(indice, 1);
+    const [borrada] = peliculas.splice(indice, 1);
+    if (borrada) borradosPeliculas.add(borrada.id);
+    guardarBorradosPeliculas();
     renderizarPeliculas();
     persistirPeliculas();
   }
@@ -3264,11 +3351,17 @@ import * as THREE from 'three';
   function agregarPelicula(texto) {
     const limpio = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 70);
     if (!limpio) return false;
+    const clave = limpio.toLowerCase();
+    if (peliculas.some((p) => p.texto.replace(/\s+/g, ' ').trim().toLowerCase() === clave)) return false;
+    const ahora = new Date().toISOString();
     peliculas.push({
       id: nuevoIdPelicula(),
       texto: limpio,
       tachada: false,
-      creado: new Date().toISOString()
+      creado: ahora,
+      actualizado: ahora,
+      pendiente: true,
+      sincronizado: false
     });
     renderizarPeliculas();
     persistirPeliculas();
@@ -3279,25 +3372,37 @@ import * as THREE from 'three';
     return NUBE_BASE + '/' + NUBE_RUTA_PELICULAS + '.json';
   }
 
-  async function guardarPeliculasNube() {
-    if (!peliculasNubeListas) return;
+  function mismaListaPeliculas(a, b) {
+    if (a.length !== b.length) return false;
+    const mapa = new Map(a.map((p) => [p.id, p]));
+    for (let i = 0; i < b.length; i++) {
+      const otro = b[i];
+      const propio = mapa.get(otro.id);
+      if (!propio) return false;
+      if (propio.texto !== otro.texto) return false;
+      if (Boolean(propio.tachada) !== Boolean(otro.tachada)) return false;
+    }
+    return true;
+  }
+
+  async function guardarPeliculasNube(lista) {
     try {
+      const cuerpo = Array.isArray(lista) ? lista : peliculas.map(serializarPelicula);
       const respuesta = await pedirConTiempo(urlNubePeliculas(), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(peliculas)
+        body: JSON.stringify(cuerpo)
       });
       if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
-      estadoPeliculas('Lista guardada en Firebase.', 'ok');
+      return true;
     } catch (error) {
-      estadoPeliculas('Guardado local. Sin conexion.', 'local');
+      return false;
     }
   }
 
-  async function cargarPeliculasNube() {
-    if (cargandoPeliculas || peliculasNubeListas) return;
-    cargandoPeliculas = true;
-    estadoPeliculas('Buscando lista en Firebase...', 'guardando');
+  async function sincronizarPeliculasNube() {
+    if (sincronizandoPeliculas) return false;
+    sincronizandoPeliculas = true;
     try {
       const respuesta = await pedirConTiempo(urlNubePeliculas(), { headers: { Accept: 'application/json' } });
       if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
@@ -3308,31 +3413,99 @@ import * as THREE from 'three';
       } else if (datos && typeof datos === 'object') {
         lista = Object.keys(datos).map((id) => Object.assign({ id: id }, datos[id]));
       }
-      let cambios = false;
+      const remotas = [];
       lista.forEach((valor) => {
         const registro = normalizarPelicula(valor);
-        if (!registro) return;
-        if (!peliculas.some((p) => p.id === registro.id)) {
-          peliculas.push(registro);
+        if (!registro || borradosPeliculas.has(registro.id)) return;
+        registro.pendiente = false;
+        registro.sincronizado = true;
+        remotas.push(registro);
+      });
+      const remotoConDatos = remotas.length > 0;
+      const remotasPorId = new Map(remotas.map((p) => [p.id, p]));
+      const localesPorId = new Map(peliculas.map((p) => [p.id, p]));
+      let cambios = false;
+      let pendientes = false;
+
+      remotas.forEach((remota) => {
+        const local = localesPorId.get(remota.id);
+        if (!local) {
+          peliculas.push(remota);
+          localesPorId.set(remota.id, remota);
           cambios = true;
+          return;
+        }
+        const tLocal = Date.parse(local.actualizado || local.creado) || 0;
+        const tRemota = Date.parse(remota.actualizado || remota.creado) || 0;
+        if (tRemota >= tLocal) {
+          if (local.texto !== remota.texto || Boolean(local.tachada) !== Boolean(remota.tachada)) cambios = true;
+          local.texto = remota.texto;
+          local.tachada = remota.tachada;
+          local.creado = remota.creado;
+          local.actualizado = remota.actualizado;
+          local.pendiente = false;
+          local.sincronizado = true;
+        } else {
+          local.pendiente = true;
+          local.sincronizado = false;
+          pendientes = true;
         }
       });
-      peliculasNubeListas = true;
-      if (cambios) {
-        renderizarPeliculas();
-        guardarPeliculasLocal();
+
+      for (let i = peliculas.length - 1; i >= 0; i--) {
+        const local = peliculas[i];
+        if (borradosPeliculas.has(local.id)) {
+          peliculas.splice(i, 1);
+          cambios = true;
+          continue;
+        }
+        if (remotasPorId.has(local.id)) continue;
+        if (local.pendiente || (!local.sincronizado && !remotoConDatos)) {
+          local.pendiente = true;
+          pendientes = true;
+          continue;
+        }
+        peliculas.splice(i, 1);
+        cambios = true;
       }
-      if (peliculas.length > lista.length) {
-        await guardarPeliculasNube();
-      } else {
-        estadoPeliculas('Lista sincronizada!', 'ok');
+
+      if (peliculas.some((p) => p.pendiente)) pendientes = true;
+      if (borradosPeliculas.size) pendientes = true;
+
+      const localesSerializadas = peliculas.map(serializarPelicula);
+      const remotasSerializadas = remotas.map(serializarPelicula);
+      const necesitaSubir = pendientes || !mismaListaPeliculas(localesSerializadas, remotasSerializadas);
+
+      if (cambios) renderizarPeliculas();
+      if (necesitaSubir) {
+        const subidas = new Map(localesSerializadas.map((p) => [p.id, p]));
+        const borradosSubidos = new Set(borradosPeliculas);
+        const guardado = await guardarPeliculasNube(localesSerializadas);
+        if (guardado) {
+          peliculas.forEach((p) => {
+            const subida = subidas.get(p.id);
+            if (!subida) return;
+            if (p.texto !== subida.texto) return;
+            if (Boolean(p.tachada) !== Boolean(subida.tachada)) return;
+            if ((p.actualizado || p.creado) !== (subida.actualizado || subida.creado)) return;
+            p.pendiente = false;
+            p.sincronizado = true;
+          });
+          borradosSubidos.forEach((id) => borradosPeliculas.delete(id));
+          guardarBorradosPeliculas();
+        }
       }
+      guardarPeliculasLocal();
+      return true;
     } catch (error) {
-      peliculasNubeListas = true;
-      estadoPeliculas('Guardado local. Sin conexion.', 'local');
+      return false;
     } finally {
-      cargandoPeliculas = false;
+      sincronizandoPeliculas = false;
     }
+  }
+
+  function cargarPeliculasNube() {
+    return sincronizarPeliculasNube();
   }
 
   function urlNube(id) {
@@ -3553,6 +3726,7 @@ import * as THREE from 'three';
         void sincronizarNube(true);
         ciclo++;
         if (ciclo % cadaMusica === 0) void sincronizarMusicasNube(true);
+        void sincronizarPeliculasNube();
       }, INTERVALO_SINCRONIA);
     }
   }
@@ -3608,6 +3782,7 @@ import * as THREE from 'three';
     if (!activo) return;
     void sincronizarNube(true);
     void sincronizarMusicasNube(true);
+    void sincronizarPeliculasNube();
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -3619,6 +3794,7 @@ import * as THREE from 'three';
       iniciarBucles();
       void sincronizarNube();
       void sincronizarMusicasNube();
+      void sincronizarPeliculasNube();
     }
   });
 
